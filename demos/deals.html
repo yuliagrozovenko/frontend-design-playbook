@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Сделки · Бюро</title>
+<style>
+:root{color-scheme:light;--text:#202535;--sub:#535d72;--main:#4133af;--line:#dee1ea;--wash:#f6f7fb}
+*{box-sizing:border-box}body{margin:0;color:var(--text);font:16px/1.5 "Segoe UI Variable",system-ui,sans-serif;background:var(--wash);overflow-wrap:anywhere}
+header{background:white;border-bottom:1px solid var(--line)}.wrap{width:min(92%,1140px);margin:auto}.row,.tools,.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.top{justify-content:space-between;padding:18px 0}.brand{font-size:21px;font-weight:720;letter-spacing:-.05em}.sign{width:26px;height:26px;display:inline-block;background:linear-gradient(135deg,#493cca 50%,transparent 50%),linear-gradient(135deg,transparent 58%,#493cca 58%);border-radius:8px}.muted,small{font-size:14px;color:var(--sub)}
+button,select,input{font:inherit;color:inherit;background:white;border-radius:8px;border:1px solid #808598;padding:9px 13px;min-height:44px;max-width:100%}button,select{cursor:pointer}button{font-weight:550;transition:background .15s}button:hover{background:#eeeff6}button:disabled,button[aria-disabled=true]{cursor:wait}button.primary{color:white;background:var(--main);border-color:var(--main)}button.primary:hover{background:#31278a}
+:focus-visible{outline:3px solid #4b3ce2;outline-offset:3px}h1,h2,p{margin:0}h1{font-size:clamp(34px,4vw,48px);letter-spacing:-.035em;line-height:1.15}main{padding:42px 0}.lead{justify-content:space-between;align-items:end;gap:14px;margin-bottom:26px}.lead p{margin-top:5px}.sum{display:block;font-weight:650;letter-spacing:-.03em;font-size:26px}
+.tools{margin:0 0 18px;font-size:15px}.tools input::placeholder{color:#62677a}.tools label{display:grid;gap:5px;max-width:100%;font-size:14px;color:var(--sub)}.tools label:first-child{width:min(100%,360px)}.tools input,.tools select{font-size:16px;color:var(--text)}.tools button{align-self:flex-end}.tools select{min-width:190px}
+.block{border-radius:14px;border:1px solid var(--line);background:white;box-shadow:0 4px 10px #27306405}
+table{width:100%;border-spacing:0;text-align:left}th,td{padding:16px;border-bottom:1px solid var(--line)}thead th{font-weight:550;color:var(--sub);font-size:14px;padding-block:6px;white-space:nowrap}tbody th{max-width:305px}tbody tr:last-child>*{border-bottom:0}tbody tr:hover,tbody tr:focus-within{background:#f8f8ff}tbody tr:last-child:hover>*:first-child{border-bottom-left-radius:14px}
+.link{border:0;background:transparent;color:var(--main);min-height:32px;padding:4px;text-align:left;margin-left:-4px;line-height:1.35;overflow-wrap:anywhere}.link:hover{background:#f0eeff;text-decoration:underline}
+.amount{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}.amount .link{margin:0;color:inherit;font-weight:550;min-height:40px}
+td{font-size:15px}.stage{font-size:13px;font-weight:550;white-space:nowrap;border-radius:6px;padding:4px 9px;display:inline-flex;align-items:center;gap:6px}.stage:before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%}.s0{background:#eef1fa;color:#414c6c}.s1{background:#fff0d6;color:#805000}.s2{background:#e8e5fc;color:#4437a0}.s3{background:#dbf5e9;color:#156247}
+#feedback:not(:empty){border-left:3px solid #148153;padding:12px;background:#e6f4ee;color:#134e3a;margin:0 0 15px}
+.empty{text-align:center;padding:36px 15px}.empty button{margin-top:16px}.empty h2{font-size:21px}.foot{margin-top:18px}
+dialog{position:fixed;inset:0 0 0 auto;margin:0;max-height:100dvh;height:100dvh;width:min(470px,100%);max-width:100%;border:0;padding:0;color:inherit;box-shadow:-10px 0 38px #19193517}
+dialog[open]{animation:arrive .18s ease-out}dialog::backdrop{background:#11172f66}
+@keyframes arrive{from{transform:translateX(20px);opacity:.5}}
+form{padding:clamp(18px,5vw,32px);display:grid;gap:22px}form label:not(.row){display:grid;gap:5px;font-weight:550}form select,form input{width:100%;min-width:0;font-weight:400}form h2{font-size:28px;line-height:1.15;letter-spacing:-.04em}form .row{justify-content:space-between}.sim{border-block:1px solid var(--line);padding:16px 0;font-size:14px;color:var(--sub)}.sim label{display:flex;gap:9px;justify-content:flex-start;align-items:center;flex-wrap:nowrap;cursor:pointer;min-height:32px}.sim input{min-height:0;width:18px;height:18px;margin:0;accent-color:var(--main);flex:none}
+#error:not(:empty){padding:12px;background:#fff2ef;color:#972416;margin-top:12px}
+#progress:empty{display:none}.closing{font-size:15px}
+[hidden]{display:none!important}
+@media(max-width:850px){.top{padding:13px 0}main{padding:26px 0}.brand{font-size:19px}.sum{font-size:21px}thead tr,thead{display:block}thead th:not(.amount){position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;padding:0}thead .amount{display:block;text-align:left;padding-left:13px}table,tbody{display:block}tbody tr{padding:14px;display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px 12px;border-bottom:1px solid var(--line)}tbody tr:last-child{border:0}tbody th,tbody td{display:block;border:0;padding:0}tbody th{max-width:none;grid-column:1/-1}tbody td:nth-child(3){grid-column:1/-1;grid-row:3;color:var(--sub)}.tools label:first-child{width:100%}.tools label:nth-child(2){flex:1}.tools select{min-width:0;width:100%}.tools input{width:100%;min-width:0}.tools button{font-size:14px}}
+@media(max-width:410px){.top .muted{display:none}.tools button{padding-inline:9px}.amount{font-size:14px}.stage{font-size:12px;padding:4px 6px}tbody tr{gap:7px}.lead{align-items:flex-start}.sum{font-size:20px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head>
+<body>
+<header><div class="wrap top"><div class="row"><i aria-hidden="true" class="sign"></i><span class="brand">Бюро</span><span class="muted">/ &nbsp; Отдел продаж</span></div><small>Демо · данные в памяти</small></div></header>
+<main class="wrap">
+<div class="row lead"><div><h1>Сделки</h1><p class="muted" id="total" role="status"></p></div><div><small>Сумма по выборке</small><span class="sum" id="sum"></span></div></div>
+<div class="tools"><label>Поиск по компании<input type="search" id="q" placeholder="Например, Северный порт" autocomplete="off"></label>
+<label>Этап<select id="stage"><option value="">Все этапы</option></select></label><button id="clear" type="button">Сбросить</button></div>
+<div id="feedback" role="status"></div>
+<section class="block" aria-label="Результаты поиска">
+<table aria-label="Список сделок"><thead><tr><th scope="col">Компания</th><th scope="col">Этап</th><th scope="col">Следующий шаг</th><th scope="col" class="amount" aria-sort="none"><button class="link" id="sort">Сумма <span aria-hidden="true">↕</span></button></th></tr></thead><tbody></tbody></table>
+<div id="empty" class="empty" hidden><h2>Сделок не найдено</h2><p>Проверьте название компании или измените этап.</p><button id="again">Показать все сделки</button></div></section>
+<p class="muted foot">Откройте сделку по названию компании. Изменения сохраняются до перезагрузки страницы.</p>
+</main>
+<dialog aria-labelledby="title"><form>
+<div class="row"><small id="number"></small><button type="button" id="close">Закрыть</button></div>
+<h2 id="title"></h2>
+<label>Этап сделки<select id="edit" autofocus></select></label>
+<label>Следующий шаг<input id="step" required maxlength="85"></label>
+<div class="sim"><label class="row"><input type="checkbox" id="fail">Имитировать один сбой сохранения</label><p role="alert" id="error"></p></div>
+<div class="row"><button id="save" class="primary">Сохранить</button><span id="progress" role="status"></span></div>
+<div id="dirty" hidden><p class="closing" role="alert">Есть несохранённые изменения.</p><button type="button" id="drop">Закрыть без сохранения</button></div>
+</form></dialog>
+<script>
+const $=q=>document.querySelector(q)
+const deals=[
+ ['Северный порт',1,'Получить смету',815000],
+ ['Архитектурное бюро «Параллель»',2,'Подтвердить сроки',92400],
+ ['Мастерская «Мох»',0,'Обсудить задачу',148000],
+ ['Станция 12',1,'Отправить образцы',319000],
+ ['Типография «Спектр»',3,'Передать заказ',74000],
+ ['Кооператив «Сад на набережной»',0,'Назначить встречу',682000],
+ ['Городской центр визуальной культуры и современного искусства',2,'Сверить состав работ',1280000]
+].map(([name,stage,step,amount],i)=>({id:i+1,name,stage,step,amount}))
+const stages=['Контакт','Оценка','Согласование','Выиграна']
+for(const sel of ['#stage','#edit'])stages.forEach((s,i)=>$(sel).add(new Option(s,i)))
+const money=n=>new Intl.NumberFormat('ru-RU').format(n)+' ₽'
+let sort=0,active,busy=false
+function render(){
+ const q=$('#q').value.trim().toLocaleLowerCase('ru'),stage=$('#stage').value
+ const list=deals.filter(d=>d.name.toLocaleLowerCase('ru').includes(q)&&(!stage||d.stage===+stage))
+ if(sort)list.sort((a,b)=>sort*(a.amount-b.amount))
+ $('#total').textContent='Показано '+list.length+' из '+deals.length
+ $('#sum').textContent=money(list.reduce((a,d)=>a+d.amount,0))
+ $('#sort').parentNode.setAttribute('aria-sort',sort===0?'none':sort>0?'ascending':'descending')
+ $('#sort span').textContent=sort===0?'↕':sort>0?'↑':'↓'
+ const tbody=$('tbody')
+ tbody.replaceChildren()
+ for(const deal of list){
+  const tr=tbody.insertRow(),th=document.createElement('th'),btn=document.createElement('button')
+  th.scope='row';tr.append(th);btn.className='link';btn.id='d'+deal.id;btn.textContent=deal.name;btn.onclick=()=>openDeal(deal);th.append(btn)
+  const badge=document.createElement('span')
+  badge.className='stage s'+deal.stage;badge.textContent=stages[deal.stage];tr.insertCell().append(badge)
+  tr.insertCell().textContent=deal.step
+  const td=tr.insertCell();td.className='amount';td.textContent=money(deal.amount)
+ }
+ $('#empty').hidden=!!list.length
+}
+function refresh(){$('#feedback').textContent='';render()}
+$('#q').oninput=$('#stage').onchange=refresh
+$('#clear').onclick=$('#again').onclick=()=>{$('#q').value='';$('#stage').value='';sort=0;refresh();$('#q').focus()}
+$('#sort').onclick=()=>{sort=sort===1?-1:sort===-1?0:1;refresh()}
+const dlg=$('dialog')
+function openDeal(d){
+ active=d;$('#title').textContent=d.name;$('#number').textContent='Сделка № '+(1240+d.id)
+ $('#edit').value=d.stage;$('#step').value=d.step;$('#fail').checked=false;$('#dirty').hidden=true
+ $('#save').textContent='Сохранить';$('#error').textContent='';$('#step').setCustomValidity('');dlg.showModal()
+}
+function closeDeal(){
+ if(busy)return
+ if(+$('#edit').value!==active.stage||$('#step').value!==active.step){
+  $('#dirty').hidden=false;$('#drop').focus()
+ }else dlg.close()
+}
+dlg.oncancel=e=>{e.preventDefault();closeDeal()}
+$('#close').onclick=closeDeal
+$('#drop').onclick=()=>{if(!busy)dlg.close()}
+$('#step').oninput=()=>$('#step').setCustomValidity('')
+$('form').onsubmit=async e=>{
+ e.preventDefault();if(busy)return
+ if(!$('#step').value.trim()){$('#step').setCustomValidity('Укажите следующий шаг');$('#step').reportValidity();return}
+ busy=true;$('#dirty').hidden=true;$('#progress').textContent='Сохраняем…';$('#error').textContent=''
+ $('#save').setAttribute('aria-disabled','true')
+ const controls=['#edit','#step','#fail','#close']
+ controls.forEach(s=>$(s).disabled=true)
+ await new Promise(resolve=>setTimeout(resolve,480))
+ controls.forEach(s=>$(s).disabled=false)
+ $('#save').removeAttribute('aria-disabled');$('#progress').textContent='';busy=false
+ if($('#fail').checked){
+  $('#fail').checked=false;$('#error').textContent='Сохранить не удалось. Данные остались в форме. Повторите попытку.'
+  $('#save').textContent='Повторить';$('#save').focus();return
+ }
+ active.stage=+$('#edit').value;active.step=$('#step').value.trim()
+ dlg.close();render()
+ const row=$('#d'+active.id)
+ $('#feedback').textContent=active.name+' · Изменения сохранены.'+(row?'':' Сделка больше не подходит под выбранный этап.')
+ if(row)row.focus({preventScroll:true});else $('#stage').focus()
+}
+render()
+</script></body></html>

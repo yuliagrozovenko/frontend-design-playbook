@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сделки · Пример проверок</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#142e2f;background:#f6f7f5;font:16px/1.5 system-ui,sans-serif}
+main{width:min(92%,860px);margin:8vh auto}
+h1{font-size:clamp(28px,6vw,48px);margin:0;letter-spacing:-.04em}
+p{color:#405355;margin:4px 0 28px}
+label{display:block;font-weight:600;margin-bottom:6px}
+input{display:block;width:100%;padding:12px;border:1px solid #6b7878;border-radius:6px;font:inherit}
+ul{list-style:none;padding:0}
+li{padding:18px 0;display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;border-bottom:1px solid #c6d1d1}
+b{font-variant-numeric:tabular-nums}
+[role=status]{margin-top:14px;color:#0b5c48}
+</style></head>
+<body><main><h1>Сделки</h1><p>Ожидают согласования</p>
+<label for="q">Поиск по компании</label><input id="q" type="search" autocomplete="off">
+<div role="status">Найдено сделок — 2</div>
+<ul><li>Северный порт <b>815 000 ₽</b></li><li>Архитектурное бюро «Параллель» <b>92 400 ₽</b></li></ul>
+</main><script>
+const search = document.querySelector('input')
+search.addEventListener('input', () => {
+  let n = 0
+  for (const row of document.querySelectorAll('li')) {
+    row.hidden = !row.textContent.toLowerCase().includes(search.value.trim().toLowerCase())
+    row.style.display = row.hidden ? 'none' : ''
+    if (!row.hidden) n++
+  }
+  document.querySelector('[role=status]').textContent = n ? 'Найдено сделок — ' + n : 'Ничего не найдено'
+})
+</script></body></html>

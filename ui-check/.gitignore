@@ -1,0 +1,7 @@
+node_modules/
+reports/
+playwright/.auth/
+.env*
+*.local.*
+test-results/
+playwright-report/

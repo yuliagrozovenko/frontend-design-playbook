@@ -1,0 +1,3 @@
+interface:
+  display_name: "Проверка интерфейса"
+  short_description: "Проверить CRM или сайт в браузере и расставить приоритеты"

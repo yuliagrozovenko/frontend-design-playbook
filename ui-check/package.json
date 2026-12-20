@@ -1,0 +1,14 @@
+{
+  "name": "ui-check",
+  "private": true,
+  "scripts": {
+    "test": "playwright test",
+    "demo": "node audit.mjs --demo",
+    "demo:bad": "node audit.mjs --bad",
+    "audit:ui": "node audit.mjs"
+  },
+  "dependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1"
+  }
+}
