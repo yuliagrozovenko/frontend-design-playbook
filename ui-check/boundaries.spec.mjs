@@ -1,6 +1,30 @@
 import {test, expect} from '@playwright/test'
 import {readFile} from 'node:fs/promises'
 
+test('Сделки · после сохранения строка у нижнего края остаётся видимой',async({page})=>{
+  const html=await readFile(new URL('../demos/deals.html',import.meta.url),'utf8')
+  for(const width of [320,390,768,1360]){
+    await page.setViewportSize({width,height:550})
+    await page.goto('about:blank')
+    await page.setContent(html)
+    const row=page.locator('#d3')
+    await row.focus()
+    await row.evaluate(el=>scrollBy(0,el.getBoundingClientRect().bottom-innerHeight+3))
+    await expect(row).toBeInViewport({ratio:1})
+    await page.keyboard.press('Enter')
+    await page.locator('#step').fill('Проверить поставку')
+    await page.keyboard.press('Escape')
+    await expect(page.locator('#resume')).toBeFocused()
+    await expect(page.locator('#resume')).toBeInViewport({ratio:1})
+    await expect(page.locator('#drop')).toBeInViewport({ratio:1})
+    await page.keyboard.press('Enter')
+    await page.locator('#save').click()
+    await expect(page.locator('#feedback')).toContainText('сохранены')
+    await expect(row).toBeFocused()
+    await expect(row).toBeInViewport({ratio:1})
+  }
+})
+
 // Синтетически меняем только размер текста. Масштаб браузера и реальные устройства проверяются отдельно.
 for(const [name,breaks] of [['poster',[400,700,850]],['deals',[410,850]]]){
   test(name+' · точки перестроения и крупный шрифт',async({page})=>{

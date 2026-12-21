@@ -12,15 +12,17 @@ button,select,input{font:inherit;color:inherit;background:white;border-radius:8p
 .block{border-radius:14px;border:1px solid var(--line);background:white;box-shadow:0 4px 10px #27306405}
 table{width:100%;border-spacing:0;text-align:left}th,td{padding:16px;border-bottom:1px solid var(--line)}thead th{font-weight:550;color:var(--sub);font-size:14px;padding-block:6px;white-space:nowrap}tbody th{max-width:305px}tbody tr:last-child>*{border-bottom:0}tbody tr:hover,tbody tr:focus-within{background:#f8f8ff}tbody tr:last-child:hover>*:first-child{border-bottom-left-radius:14px}
 .link{border:0;background:transparent;color:var(--main);min-height:32px;padding:4px;text-align:left;margin-left:-4px;line-height:1.35;overflow-wrap:anywhere}.link:hover{background:#f0eeff;text-decoration:underline}
+tbody .link,#stage{scroll-margin:10px}
 .amount{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}.amount .link{margin:0;color:inherit;font-weight:550;min-height:40px}
 td{font-size:15px}.stage{font-size:13px;font-weight:550;white-space:nowrap;border-radius:6px;padding:4px 9px;display:inline-flex;align-items:center;gap:6px}.stage:before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%}.s0{background:#eef1fa;color:#414c6c}.s1{background:#fff0d6;color:#805000}.s2{background:#e8e5fc;color:#4437a0}.s3{background:#dbf5e9;color:#156247}
 #feedback:not(:empty){border-left:3px solid #148153;padding:12px;background:#e6f4ee;color:#134e3a;margin:0 0 15px}
 .empty{text-align:center;padding:36px 15px}.empty button{margin-top:16px}.empty h2{font-size:21px}.foot{margin-top:18px}
 dialog{position:fixed;inset:0 0 0 auto;margin:0;max-height:100dvh;height:100dvh;width:min(470px,100%);max-width:100%;border:0;padding:0;color:inherit;box-shadow:-10px 0 38px #19193517}
 dialog[open]{animation:arrive .18s ease-out}dialog::backdrop{background:#11172f66}
-@keyframes arrive{from{transform:translateX(20px);opacity:.5}}
+@keyframes arrive{from{transform:translateX(18px)}}
 form{padding:clamp(18px,5vw,32px);display:grid;gap:22px}form label:not(.row){display:grid;gap:5px;font-weight:550}form select,form input{width:100%;min-width:0;font-weight:400}form h2{font-size:28px;line-height:1.15;letter-spacing:-.04em}form .row{justify-content:space-between}.sim{border-block:1px solid var(--line);padding:16px 0;font-size:14px;color:var(--sub)}.sim label{display:flex;gap:9px;justify-content:flex-start;align-items:center;flex-wrap:nowrap;cursor:pointer;min-height:32px}.sim input{min-height:0;width:18px;height:18px;margin:0;accent-color:var(--main);flex:none}
 #error:not(:empty){padding:12px;background:#fff2ef;color:#972416;margin-top:12px}
+#save,#dirty{scroll-margin:10px}#dirty{display:grid;gap:12px;background:var(--wash);padding:14px;border-radius:8px}#drop{color:#932015}
 #progress:empty{display:none}.closing{font-size:15px}
 [hidden]{display:none!important}
 @media(max-width:850px){.top{padding:13px 0}main{padding:26px 0}.brand{font-size:19px}.sum{font-size:21px}thead tr,thead{display:block}thead th:not(.amount){position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;padding:0}thead .amount{display:block;text-align:left;padding-left:13px}table,tbody{display:block}tbody tr{padding:14px;display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px 12px;border-bottom:1px solid var(--line)}tbody tr:last-child{border:0}tbody th,tbody td{display:block;border:0;padding:0}tbody th{max-width:none;grid-column:1/-1}tbody td:nth-child(3){grid-column:1/-1;grid-row:3;color:var(--sub)}.tools label:first-child{width:100%}.tools label:nth-child(2){flex:1}.tools select{min-width:0;width:100%}.tools input{width:100%;min-width:0}.tools button{font-size:14px}}
@@ -46,7 +48,9 @@ form{padding:clamp(18px,5vw,32px);display:grid;gap:22px}form label:not(.row){dis
 <label>Следующий шаг<input id="step" required maxlength="85"></label>
 <div class="sim"><label class="row"><input type="checkbox" id="fail">Имитировать один сбой сохранения</label><p role="alert" id="error"></p></div>
 <div class="row"><button id="save" class="primary">Сохранить</button><span id="progress" role="status"></span></div>
-<div id="dirty" hidden><p class="closing" role="alert">Есть несохранённые изменения.</p><button type="button" id="drop">Закрыть без сохранения</button></div>
+<div id="dirty" hidden><p class="closing" id="warning" role="alert">Есть несохранённые изменения.</p>
+<button type="button" id="resume" aria-describedby="warning">Продолжить редактирование</button>
+<button type="button" id="drop">Закрыть без сохранения</button></div>
 </form></dialog>
 <script>
 const $=q=>document.querySelector(q)
@@ -93,20 +97,38 @@ function openDeal(d){
  $('#edit').value=d.stage;$('#step').value=d.step;$('#fail').checked=false;$('#dirty').hidden=true
  $('#save').textContent='Сохранить';$('#error').textContent='';$('#step').setCustomValidity('');dlg.showModal()
 }
+function resumeEditing(){
+ $('#dirty').hidden=true
+ $('#step').focus()
+}
 function closeDeal(){
  if(busy)return
+ if(!$('#dirty').hidden){resumeEditing();return}
  if(+$('#edit').value!==active.stage||$('#step').value!==active.step){
-  $('#dirty').hidden=false;$('#drop').focus()
+  $('#dirty').hidden=false
+  $('#resume').focus({preventScroll:true})
+  $('#dirty').scrollIntoView({block:'nearest'})
  }else dlg.close()
 }
+// При повторном Escape событие cancel у dialog иногда уже нельзя отменить.
+dlg.addEventListener('keydown',e=>{
+ if(e.key!=='Escape'||e.defaultPrevented||e.isComposing)return
+ e.preventDefault()
+ if(!e.repeat)closeDeal()
+})
 dlg.oncancel=e=>{e.preventDefault();closeDeal()}
 $('#close').onclick=closeDeal
+$('#resume').onclick=resumeEditing
 $('#drop').onclick=()=>{if(!busy)dlg.close()}
-$('#step').oninput=()=>$('#step').setCustomValidity('')
+$('#step').oninput=$('#edit').onchange=()=>{
+ $('#step').setCustomValidity('')
+ $('#dirty').hidden=true
+}
 $('form').onsubmit=async e=>{
  e.preventDefault();if(busy)return
  if(!$('#step').value.trim()){$('#step').setCustomValidity('Укажите следующий шаг');$('#step').reportValidity();return}
  busy=true;$('#dirty').hidden=true;$('#progress').textContent='Сохраняем…';$('#error').textContent=''
+ $('#save').focus()
  $('#save').setAttribute('aria-disabled','true')
  const controls=['#edit','#step','#fail','#close']
  controls.forEach(s=>$(s).disabled=true)
@@ -115,13 +137,18 @@ $('form').onsubmit=async e=>{
  $('#save').removeAttribute('aria-disabled');$('#progress').textContent='';busy=false
  if($('#fail').checked){
   $('#fail').checked=false;$('#error').textContent='Сохранить не удалось. Данные остались в форме. Повторите попытку.'
-  $('#save').textContent='Повторить';$('#save').focus();return
+  $('#save').textContent='Повторить'
+  $('#save').focus({preventScroll:true})
+  $('#save').scrollIntoView({block:'nearest'})
+  return
  }
  active.stage=+$('#edit').value;active.step=$('#step').value.trim()
  dlg.close();render()
  const row=$('#d'+active.id)
  $('#feedback').textContent=active.name+' · Изменения сохранены.'+(row?'':' Сделка больше не подходит под выбранный этап.')
- if(row)row.focus({preventScroll:true});else $('#stage').focus()
+ const next=row||$('#stage')
+ next.focus({preventScroll:true})
+ next.scrollIntoView({block:'nearest',inline:'nearest'})
 }
 render()
 </script></body></html>

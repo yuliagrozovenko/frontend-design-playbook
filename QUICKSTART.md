@@ -21,23 +21,39 @@ $frontend-review-loop Проведи приёмку списка сделок и
 
 Откройте [список сделок](demos/deals.html) и [конструктор плаката](demos/poster.html) локально. Для запуска без браузерной автоматизации достаточно распакованных HTML. После установки зависимостей по инструкции ниже команда `npm.cmd test` из ui-check запускает обе серии тестов. Подробные ожидания и результаты приведены в [журнале проверки](docs/validation.md).
 
-## Проверить на встроенном примере
+## Установка и проверка на Windows
 
 В ui-check отдельный проект Node.js с зафиксированными зависимостями Playwright и axe. Разработан и проверен на Windows с Node 24, npm 11 и Chrome. Для установки зависимостей требуется сеть. Из корня распакованного набора в PowerShell выполните команды ниже.
 
 ```powershell
 Set-Location ui-check
 npm.cmd ci --ignore-scripts
-$env:UI_BROWSER='chrome'
-npm.cmd run demo
-npm.cmd run demo:bad
 ```
 
-При отсутствии Chrome вместо строки с UI_BROWSER выполните следующие команды для локального Chromium от Playwright.
+Выберите один вариант браузера. Для уже установленного Google Chrome в этом окне PowerShell выполните
+
+```powershell
+$env:UI_BROWSER='chrome'
+```
+
+Если используете Chromium из Playwright, выполните вместо этого
 
 ```powershell
 Remove-Item Env:UI_BROWSER -ErrorAction SilentlyContinue
 npx.cmd playwright install chromium
+```
+
+Затем в том же окне и каталоге запустите тесты двух интерфейсов и исправный учебный пример.
+
+```powershell
+npm.cmd test
+npm.cmd run demo
+```
+
+Для демонстрации ошибок отдельно запустите следующую команду. Её ожидаемый код завершения равен 1.
+
+```powershell
+npm.cmd run demo:bad
 ```
 
 В демо нет внешнего приложения и сервера. Playwright подаёт локальную страницу через перехват запроса. В плохой версии код специально удаляет связь подписи с полем, ослабляет контраст, задаёт минимум ширины 500 px и заменяет заголовок на h3.

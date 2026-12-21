@@ -12,7 +12,7 @@ npx.cmd impeccable@4.13.16 install --providers=codex --scope=project --no-hooks
 
 ## Добавить ревью от Vercel
 
-Сначала список, затем один выбранный навык с привязкой к проверенному коммиту. Пример для PowerShell и современного Node 24. Команды установки сверены с инструкциями. Запуск сторонних установщиков в вашем проекте не выполнялся.
+Сначала список, затем один выбранный навык с привязкой к проверенному коммиту. Пример для PowerShell и Node 24. Команда с --list только показывает доступные навыки. Список доступных навыков в закреплённых версиях Vercel, shadcn/ui и Taste Skill проверен через --list в отдельном каталоге. Установка в рабочие проекты не выполнялась.
 
 ```powershell
 npx.cmd skills@1.11.0 add vercel-labs/agent-skills@18e8440f8e9eebe072fe1617bf19af957e942a97 --list
@@ -46,12 +46,13 @@ npx.cmd impeccable@4.13.16 detect --json src/
 
 ## Запустить браузерный пример из архива
 
-Откройте PowerShell в корневом каталоге репозитория. Для примера нужен локальный Chrome. Альтернатива через Chromium описана в README. Второй прогон намеренно возвращает код 1. Результаты остаются в ui-check/reports.
+Откройте PowerShell в корневом каталоге репозитория. Для примера нужен локальный Chrome. [Быстрый старт](QUICKSTART.md) содержит альтернативный запуск с Chromium из Playwright. Команда demo:bad намеренно возвращает код 1. Результаты остаются в ui-check/reports.
 
 ```powershell
 Set-Location ui-check
 npm.cmd ci --ignore-scripts
 $env:UI_BROWSER='chrome'
+npm.cmd test
 npm.cmd run demo
 npm.cmd run demo:bad
 ```
