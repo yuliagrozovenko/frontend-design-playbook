@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Перенос звонка · Север</title>
+<style>
+:root{color-scheme:light;--ink:#142e2f;--muted:#405355;--green:#0b5c48;--line:#d5e0db;--wash:#f4f7f5}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 "Segoe UI Variable",system-ui,sans-serif;color:var(--ink);background:var(--wash);overflow-wrap:anywhere}
+h1,h2,p{margin:0}
+h1{font-size:clamp(28px,5vw,40px);line-height:1.12;letter-spacing:-.035em;margin:6px 0 24px}
+h2{font-size:19px;line-height:1.35;letter-spacing:-.02em}
+.wrap{width:min(92%,792px);margin-inline:auto}
+header{background:white;border-bottom:1px solid var(--line)}
+header .wrap,.row,.brand,.tools,label,.agent{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+header .wrap,.row{justify-content:space-between}
+header .wrap{padding-block:17px}
+.brand{font-weight:730;letter-spacing:-.04em;font-size:23px;gap:8px}
+main{padding-block:clamp(24px,5vw,52px)}
+small,.meta,footer,label{font-size:14px;color:var(--muted)}
+.meta{font-weight:600}
+article{background:white;border:1px solid var(--line);border-radius:16px;padding:clamp(16px,4vw,32px);box-shadow:0 5px 16px #142e2f06}
+.agent{gap:8px;color:var(--green);font-weight:650;font-size:14px;margin-bottom:8px}
+.lead{font-size:clamp(19px,3.2vw,24px);letter-spacing:-.015em;line-height:1.36;font-weight:600}
+.lead b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.note{color:var(--muted);margin-top:6px}
+.preview{margin:24px 0 18px;border-radius:10px;background:#f0f6f3;padding:18px 20px 14px}
+button{border:1px solid #728680;background:white;color:var(--ink);font:inherit;font-weight:600;line-height:1.25;min-height:44px;border-radius:7px;padding:10px 16px;cursor:pointer;max-width:100%}
+button:hover{background:#e4efea}
+button.primary{color:white;border-color:var(--green);background:var(--green)}
+button.primary:hover{background:#074638}
+button[aria-disabled=true]{cursor:wait}
+:focus-visible{outline:3px solid #214bb0;outline-offset:4px}
+.choices{display:flex;max-width:100%;border:1px solid #728680;background:white;border-radius:8px;padding:3px;gap:3px}
+.choices button{min-width:0;flex:auto;background:transparent;border:0;font-size:14px;min-height:36px;padding:6px 12px;border-radius:5px}
+.choices button:hover{background:#edf3ef}
+.choices [aria-pressed=true],.choices [aria-pressed=true]:hover{background:var(--green);color:white}
+.track{position:relative;direction:ltr;margin:20px 15px 0;height:100px;--step:20%;font-variant-numeric:tabular-nums}
+.track:before,.track:after{position:absolute;content:"";left:0;right:0;top:57px;height:1px;background:#718b80}
+.track:after{top:53px;height:9px;background:repeating-linear-gradient(to right,#718b80 0 1px,transparent 1px 5%)}
+.tick{position:absolute;left:calc(var(--n)*var(--step));top:70px;transform:translateX(-50%);font-size:14px;color:var(--muted);white-space:nowrap}
+.tick:before{position:absolute;content:"";left:50%;top:-20px;height:15px;width:1px;background:#718b80}
+.marker{position:absolute;left:0;top:0;width:var(--step);transform:translateX(100%);pointer-events:none;transition:none}
+.track[data-slot="new"] .marker{transform:translateX(300%)}
+.marker b{position:absolute;transform:translateX(-50%);background:var(--green);color:white;border-radius:6px;padding:4px 11px;line-height:1.5;white-space:nowrap}
+.marker:before,.marker:after{position:absolute;content:"";background:var(--green);width:2px;height:28px;top:30px;left:-1px}
+.marker:after{width:12px;height:12px;top:49px;left:-8px;border:2px solid white;border-radius:50%}
+@media(prefers-reduced-motion:no-preference){
+  body:not(.still) .marker{transition:transform .32s cubic-bezier(.22,.7,.3,1)}
+}
+.current{margin-top:8px;border-top:1px solid #cfded6;padding-top:12px}
+.current strong{font-size:18px;font-variant-numeric:tabular-nums}
+#status{font-weight:600}
+#status[data-state="failed"]{color:#9e2520}
+#status[data-state="saved"]{color:var(--green)}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.tools{margin:20px 0 8px;gap:8px 22px}
+label{min-height:36px;cursor:pointer;gap:9px;flex-wrap:nowrap}
+input{width:18px;height:18px;accent-color:var(--green);flex:none;margin:0}
+#reset{font-size:14px;color:var(--green);background:none;border:none;text-decoration:underline;text-underline-offset:4px;padding:6px 0;margin-left:auto}
+footer{border-top:1px solid var(--line);padding-top:12px}
+[hidden]{display:none!important}
+@media(max-width:560px){
+  header .wrap{padding-block:12px}
+  h1{margin-bottom:18px}
+  .preview{padding:14px 12px;margin-block:18px}
+  .choices{width:100%}
+  .choices button{padding-inline:5px;min-height:40px}
+  .actions{display:grid}
+  .tools{gap:4px 18px}
+  #reset{margin-left:0}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="brand">
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+        <path fill="#0b5c48" d="M16 1 31 29 16 22 1 29Z"/>
+        <path fill="#a6d7b9" d="M16 1v21L1 29Z"/>
+      </svg>
+      Север
+    </div>
+    <small>Учебная CRM</small>
+  </div>
+</header>
+<main class="wrap">
+  <p class="meta">Сделка № 184 · Тираж каталогов</p>
+  <h1>Звонок в типографию «Спектр»</h1>
+  <article aria-labelledby="proposal">
+    <div class="agent">
+      <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" fill="currentColor">
+        <path d="M8 1Q8 9 16 10Q8 11 8 19Q7 11 0 10Q7 9 8 1M16 0Q16 4 20 4Q16 4 16 8Q16 4 12 4Q16 4 16 0"/>
+      </svg>
+      Предложение ИИ
+    </div>
+    <h2 id="proposal" class="lead">Перенести звонок с&nbsp;<b>11:00</b> на&nbsp;<b>15:00</b></h2>
+    <p class="note">Клиент просил позвонить после обеда. Изменится только время в CRM.</p>
+
+    <div class="preview">
+      <div class="row">
+        <strong>23 декабря · мск</strong>
+        <div class="choices" role="group" aria-label="Сравнить время звонка">
+          <button id="before" aria-pressed="false">Исходное 11:00</button>
+          <button id="after" aria-pressed="true">Новое 15:00</button>
+        </div>
+      </div>
+      <div class="track" data-slot="new" aria-hidden="true">
+        <span class="tick" style="--n:0">09</span>
+        <span class="tick" style="--n:1">11</span>
+        <span class="tick" style="--n:2">13</span>
+        <span class="tick" style="--n:3">15</span>
+        <span class="tick" style="--n:4">17</span>
+        <span class="tick" style="--n:5">19</span>
+        <div class="marker"><b>15:00</b></div>
+      </div>
+      <p class="current row">Время в CRM <strong id="record">11:00</strong></p>
+    </div>
+
+    <p role="status" id="status" data-state="ready">Ожидает вашего решения</p>
+    <div class="actions">
+      <button class="primary" id="approve">Перенести на 15:00</button>
+      <button id="reject">Оставить 11:00</button>
+    </div>
+  </article>
+
+  <div class="tools">
+    <label><input type="checkbox" id="fail">Сбой первой попытки</label>
+    <label><input type="checkbox" id="still">Без движения</label>
+    <button id="reset">Начать заново</button>
+  </div>
+  <footer>Данные вымышлены. Все изменения остаются на странице. Уведомления клиенту не отправляются.</footer>
+</main>
+<script>
+const find=selector=>document.querySelector(selector)
+const before=find('#before'), after=find('#after'), track=find('.track')
+const approve=find('#approve'), reject=find('#reject'), reset=find('#reset')
+const fail=find('#fail'), still=find('#still'), statusLine=find('#status')
+let pending
+
+// Сравнение времени не меняет запись и не запускает сохранение.
+function preview(useNew){
+  before.setAttribute('aria-pressed',String(!useNew))
+  after.setAttribute('aria-pressed',String(useNew))
+  track.dataset.slot=useNew?'new':'old'
+  find('.marker b').textContent=useNew?'15:00':'11:00'
+}
+before.onclick=()=>preview(false)
+after.onclick=()=>preview(true)
+still.onchange=()=>document.body.classList.toggle('still',still.checked)
+
+const messages={
+  ready:'Ожидает вашего решения',
+  pending:'Сохраняем новое время…',
+  failed:'Сохранить не удалось. В CRM осталось 11:00. Можно повторить.',
+  saved:'Звонок перенесён на 15:00.',
+  rejected:'Перенос отклонён. Звонок остался на 11:00.'
+}
+function render(state){
+  const waiting=state==='pending'
+  const finished=state==='saved'||state==='rejected'
+  const actions=find('.actions')
+  const moveFocus=finished&&actions.contains(document.activeElement)
+  statusLine.dataset.state=state
+  statusLine.textContent=messages[state]
+  find('#record').textContent=state==='saved'?'15:00':'11:00'
+  fail.disabled=state!=='ready'
+  approve.textContent=state==='failed'?'Повторить перенос':waiting?'Сохраняем…':'Перенести на 15:00'
+  for(const button of [approve,reject]) button.setAttribute('aria-disabled',String(waiting))
+  actions.hidden=finished
+  if(finished) preview(state==='saved')
+  if(moveFocus) reset.focus()
+}
+function canDecide(){
+  return ['ready','failed'].includes(statusLine.dataset.state)
+}
+approve.onclick=()=>{
+  if(!canDecide()) return
+  const simulateFailure=fail.checked&&statusLine.dataset.state==='ready'
+  preview(true)
+  render('pending')
+  // Локальная имитация ответа. Время перехода маркера на результат не влияет.
+  pending=setTimeout(()=>render(simulateFailure?'failed':'saved'),900)
+}
+reject.onclick=()=>{
+  if(canDecide()) render('rejected')
+}
+reset.onclick=()=>{
+  clearTimeout(pending)
+  fail.checked=false
+  render('ready')
+  preview(true)
+  before.focus()
+}
+</script>
+</body>
+</html>

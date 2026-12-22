@@ -26,7 +26,7 @@ test('Сделки · после сохранения строка у нижне
 })
 
 // Синтетически меняем только размер текста. Масштаб браузера и реальные устройства проверяются отдельно.
-for(const [name,breaks] of [['poster',[400,700,850]],['deals',[410,850]]]){
+for(const [name,breaks] of [['poster',[400,700,850]],['deals',[410,850]],['approval',[560]]]){
   test(name+' · точки перестроения и крупный шрифт',async({page})=>{
     const html=await readFile(new URL('../demos/'+name+'.html',import.meta.url),'utf8')
     await page.setContent(html)
@@ -39,12 +39,15 @@ for(const [name,breaks] of [['poster',[400,700,850]],['deals',[410,850]]]){
           nodes.forEach(el=>el.style.removeProperty('font-size'))
           const sizes=nodes.map(el=>parseFloat(getComputedStyle(el).fontSize))
           if(multiplier!==1) nodes.forEach((el,i)=>el.style.fontSize=sizes[i]*multiplier+'px')
-          const cropped=[...document.querySelectorAll('button,label,h1,tbody th,tbody td,legend,header small,footer small')]
+          const cropped=[...document.querySelectorAll('button,label,h1,tbody th,tbody td,legend,header small,footer small,.tick')]
             .filter(el=>el.clientWidth && el.scrollWidth>el.clientWidth+1)
             .map(el=>el.textContent.trim().slice(0,40))
-          return {extra:document.documentElement.scrollWidth-innerWidth,cropped}
+          const wrappedTicks=[...document.querySelectorAll('.tick')]
+            .filter(el=>el.clientHeight>parseFloat(getComputedStyle(el).lineHeight)+1)
+            .map(el=>el.textContent)
+          return {extra:document.documentElement.scrollWidth-innerWidth,cropped,wrappedTicks}
         },scale)
-        expect.soft(result,name+' '+width+'px × '+scale).toEqual({extra:0,cropped:[]})
+        expect.soft(result,name+' '+width+'px × '+scale).toEqual({extra:0,cropped:[],wrappedTicks:[]})
       }
     }
   })
