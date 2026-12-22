@@ -126,6 +126,28 @@ try {
     foreach ($revision in 2..7) { Sync-Playbook Update }
     Test-Current 7
     Check (@(Get-Snapshots).Count -eq 5) 'keep five prior versions'
+
+    Add-FullGuidance
+    Add-FullGuidance
+    $extra = [IO.File]::ReadAllText("$CodexHome/AGENTS.override.md")
+    Check ($extra.StartsWith('override') -and [regex]::Matches($extra,'<!-- full-frontend-checks -->').Count -eq 1) 'extended guidance opt-in and idempotence'
+    Check ($extra.Contains('$web-design-guidelines') -and $extra.Contains('$vercel-react-best-practices')) 'Vercel guidance'
+    $runner = "$Root/sync.ps1"
+    $key = 'f' * 32
+    New-PlainFolder "$Root/releases/$key"
+    $previous = $Utf8.GetBytes('old runner')
+    $next = [IO.File]::ReadAllBytes("$PSScriptRoot/sync.ps1")
+    $record = [pscustomobject]@{ id=$key; runner=Get-HexHash $next; fromRunner=Get-HexHash $previous }
+    [IO.File]::WriteAllBytes("$Root/releases/$key/sync.ps1",$next)
+    [IO.File]::WriteAllBytes($runner,$previous)
+    Set-CurrentRunner $record
+    Set-CurrentRunner $record
+    Check ((Get-FileHash -LiteralPath $runner).Hash -eq $record.runner) 'activate verified runner once'
+    [IO.File]::WriteAllText($runner,'custom')
+    Expect-Failure { Set-CurrentRunner $record } 'Local edits'
+    [IO.File]::AppendAllText("$Root/releases/$key/sync.ps1",'tampered')
+    Expect-Failure { Set-CurrentRunner $record } 'Local changes'
+    Expect-Failure { Get-FullFile @{id='../other'} 'sync.ps1' $record.runner } 'Invalid extended state'
     Write-Host "Passed $checks checks."
 } finally {
     if ($original -eq $CodexHome -and (Split-Path $original -Leaf) -cmatch '^playbook-test-[a-f0-9]{32}$' -and
