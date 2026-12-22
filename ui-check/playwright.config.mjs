@@ -12,5 +12,6 @@ export default defineConfig({
   projects:[...profiles.map(([width,height,reducedMotion])=>({
     testMatch:'**/examples.spec.mjs',name:width+(reducedMotion==='reduce'?'-reduce':''),
     use:{viewport:{width,height},reducedMotion}
-  })),{name:'breakpoints',testMatch:'**/boundaries.spec.mjs'}]
+  })),{name:'breakpoints',testMatch:'**/boundaries.spec.mjs'},
+  {name:'motion',testMatch:'**/motion.spec.mjs',use:{viewport:{width:390,height:844},reducedMotion:'no-preference'}}]
 })
