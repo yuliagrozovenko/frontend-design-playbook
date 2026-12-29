@@ -437,7 +437,7 @@ function Install-Schedule {
     $timer = New-ScheduledTaskTrigger -Once -At (Get-Date).AddHours(6) -RepetitionInterval (New-TimeSpan -Hours 6)
     $principal = New-ScheduledTaskPrincipal -UserId $UserId -LogonType Interactive -RunLevel Limited
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries `
-        -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
+        -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
     $existing = Get-OwnTask
     Register-ScheduledTask -TaskName $TaskName -TaskPath '\' -Action $start -Trigger @($login,$timer) `
         -Principal $principal -Settings $settings -Description $TaskDescription -Force:([bool]$existing) | Out-Null
@@ -466,13 +466,20 @@ function Add-FullGuidance {
     if ([IO.File]::Exists($override) -and [IO.File]::ReadAllText($override,$Utf8).Trim()) { $file = $override }
     Assert-PlainPath $file
     $text = [IO.File]::ReadAllText($file,$Utf8)
-    if ($text.Contains('<!-- codex-frontend-playbook:begin -->') -or
-        $text.Contains('<!-- full-frontend-checks -->')) { return }
+    if ($text.Contains('<!-- frontend-playbook-v2 -->')) { return }
     $extra = @'
+<!-- frontend-playbook-v2 -->
+Для веб-интерфейсов на Windows используй проверки версии 2. Задай в PowerShell `$qa = Join-Path $(if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }) 'frontend-quality/check.mjs'`. При наличии файла до разработки выполни `node $qa plan .` в папке приложения, после правок или при аудите — `node $qa project .` и принятые проверки проекта. Справка доступна по `node $qa guide`. Оцени применимость замечаний и ограничения охвата. При запросе только концепции или работе без UI этот процесс не запускай.
+В браузере проверь точный URL и уникальный видимый ориентир, действия до фактического результата, ошибку и повтор. Для существенных изменений используй доступные Chrome, Firefox и WebKit, проверяй обязательные состояния через доверенный локальный сценарий и сравнивай PNG и ARIA с утверждёнными эталонами, если они есть. Для значимых изменений скорости сравни медиану нескольких прогонов с бюджетом проекта. Не перезаписывай эталоны ради прохождения проверки.
+<!-- /frontend-playbook-v2 -->
+'@
+    if (!$text.Contains('<!-- codex-frontend-playbook:begin -->') -and !$text.Contains('<!-- full-frontend-checks -->')) {
+        $extra += "`r`n`r`n" + @'
 <!-- full-frontend-checks -->
 Для ревью изменённого интерфейса используй $web-design-guidelines. Для React и Next.js учитывай $vercel-react-best-practices. Для работающего локального стенда с тестовыми данными по возможности выполни в PowerShell `node $qa ui $url $selector`. Задай $qa как путь к frontend-quality/check.mjs в каталоге Codex, подставь адрес страницы и видимый селектор. Для автономного HTML используй `node $qa html $file $selector`. Отдельно проверь взаимодействия в браузере, клавиатуру, ошибку и повтор. Укажи, что проверено и какие ограничения остались. Не передавай секреты и реальные данные клиентов.
 <!-- /full-frontend-checks -->
 '@
+    }
     if ([IO.File]::ReadAllText($file,$Utf8) -cne $text) { throw 'User rules changed during setup.' }
     Write-AtomicFile $file $Utf8.GetBytes($text.TrimEnd() + "`r`n`r`n" + $extra + "`r`n") "$Root/AGENTS-full-$([guid]::NewGuid().ToString('N')).bak"
 }
@@ -491,10 +498,19 @@ function Set-CurrentRunner($Record) {
 function Invoke-FullUpdate {
     $saved = Read-Record "$Root/full.json"
     if (!$saved -and $Action -in @('RollbackFull','ResumeFull')) { throw 'Run Install -Full first.' }
-    if (!$saved -and !$Full) { return }
+    if (!$saved -and !$Full) {
+        if ($Action -in @('Status','Update') -and (Get-OwnTask).Description -eq $FullDescription) {
+            throw 'Full state is missing. Check backups and run Install -Full again.'
+        }
+        return
+    }
     if ($saved) {
-        $manager = Get-FullFile $saved.current 'extended.mjs' $saved.current.manager
-        if ($Action -ne 'Status') { Set-CurrentRunner $saved.current }
+        try { $manager = Get-FullFile $saved.current 'extended.mjs' $saved.current.manager }
+        catch {
+            if ($Action -ne 'RollbackFull' -or !$saved.previous) { throw }
+            $manager = Get-FullFile $saved.previous 'extended.mjs' $saved.previous.manager
+        }
+        if ($Action -notin @('Status','RollbackFull')) { Set-CurrentRunner $saved.current }
     } else {
         $manager = Join-Path (Split-Path $SourceFile) 'extended.mjs'
         Assert-PlainPath $manager
@@ -506,7 +522,13 @@ function Invoke-FullUpdate {
     $result = $LASTEXITCODE
     foreach ($line in $output) { Write-Event "Full: $line" }
     if ($result -ne 0) { throw "Full update failed (exit $result). See sync.log." }
-    if ($Action -ne 'Status') { Set-CurrentRunner (Read-Record "$Root/full.json").current }
+    if ($Action -ne 'Status') {
+        $active = (Read-Record "$Root/full.json").current
+        Set-CurrentRunner $active
+        if ($Action -in @('Update','ResumeFull') -and !$saved.current.manifest.'windows/project.mjs' -and $active.manifest.'windows/project.mjs') {
+            Add-FullGuidance
+        }
+    }
 }
 
 function Invoke-Playbook {
@@ -591,13 +613,17 @@ function Invoke-Playbook {
                 if ([IO.File]::Exists($runner) -and
                     (Get-FileHash -LiteralPath $runner).Hash -notin @(
                         '3EF2595D5C49AB78CBA282CE19EECC39C1A66469134F3C2F237C4D9E54F23658',
+                        '5BEFC139FFBF760D3C961AA28311349D190438D8A2FE5EC40F203C14A794402C',
                         (Get-FileHash -LiteralPath $SourceFile).Hash)) { throw 'Local edits to sync.ps1. File kept.' }
                 Write-AtomicFile $runner ([IO.File]::ReadAllBytes($SourceFile)) "$Root/pre-upgrade.ps1.bak"
             }
-            Install-Schedule
         }
         if ($Action -in @('Install','Update')) { Invoke-FullUpdate }
-        if ($Action -eq 'Install' -and [IO.File]::Exists("$Root/full.json")) { Add-FullGuidance }
+        if ($Action -eq 'Install') {
+            if ([IO.File]::Exists("$Root/full.json")) { Add-FullGuidance }
+            elseif ($Full) { throw 'Full activation incomplete. Schedule unchanged.' }
+            Install-Schedule
+        }
         if ($skillFailure) { throw $skillFailure }
     } catch {
         Write-Event "ERROR $Action - $($_.Exception.Message)"

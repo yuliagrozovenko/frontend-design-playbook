@@ -4,7 +4,8 @@ import {spawnSync} from 'node:child_process'
 import {readFileSync as read, writeFileSync as write, readdirSync, lstatSync, mkdirSync,
   renameSync, copyFileSync, rmSync, unlinkSync, existsSync} from 'node:fs'
 import {join, dirname, basename, resolve} from 'node:path'
-import {fileURLToPath} from 'node:url'
+import {fileURLToPath,pathToFileURL} from 'node:url'
+import {tmpdir} from 'node:os'
 import {strict as assert} from 'node:assert'
 
 const source = 'yuliagrozovenko/frontend-design-playbook'
@@ -14,9 +15,12 @@ const initialVercel = '18e8440f8e9eebe072fe1617bf19af957e942a97'
 const paths = {'web-design-guidelines':'web-design-guidelines','vercel-react-best-practices':'react-best-practices'}
 const names = Object.keys(paths)
 const scripts = ['windows/sync.ps1','windows/extended.mjs']
-const tools = ['windows/check.mjs','ui-check/audit.mjs','ui-check/demo.html','ui-check/scenario.mjs','examples/DESIGN.md']
+const tools = ['windows/check.mjs','windows/project.mjs','windows/PROJECT.md',
+  'ui-check/audit.mjs','ui-check/demo.html','ui-check/scenario.mjs','examples/DESIGN.md']
 const packages = {'@playwright/test':'1.66.1','@axe-core/playwright':'4.14.1','lighthouse':'13.9.1',
-  'impeccable':'4.13.16','@google/design.md':'0.5.0'}
+  'impeccable':'4.13.22','@google/design.md':'0.5.0','react-doctor':'0.9.23',
+  'fallow':'4.1.0','@evilmartians/design-lint':'0.2.0','oxlint':'1.99.0',
+  'tailwindcss':'4.3.5','@tailwindcss/node':'4.3.5'}
 const utf8 = new TextDecoder('utf-8',{fatal:true})
 const hash = data => createHash('sha256').update(data).digest('hex')
 const gitBlob = data => createHash('sha1').update('blob '+data.length+'\0').update(data).digest('hex')
@@ -47,9 +51,16 @@ function tree(dir,normalize=false,runtime=false) {
         // npm ci and npm audit signatures verify the entire installation once.
         // Re-check the locked dependency tree and the actual entry points on each run.
         plain(file)
-        for(const entry of ['.package-lock.json',...Object.keys(packages).map(p=>p+'/package.json'),
+        const old=runtime==='v1'
+        for(const entry of ['.package-lock.json',...Object.keys(packages).slice(0,old?5:undefined).map(p=>p+'/package.json'),
           '@playwright/test/index.js','@axe-core/playwright/dist/index.js','lighthouse/cli/index.js',
-          'impeccable/cli/bin/cli.js','@google/design.md/dist/index.js']){
+          'impeccable/cli/bin/cli.js','@google/design.md/dist/index.js',...old?[]:['playwright/cli.js','playwright/index.mjs',
+          'react-doctor/bin/react-doctor.js','fallow/bin/fallow','oxlint/bin/oxlint',
+          '@evilmartians/design-lint/src/preset/index.js','@evilmartians/design-lint/src/oxlint.js',
+          'tailwindcss/index.css','@tailwindcss/node/dist/index.js',
+          '@impeccable/cli-windows-'+process.arch+'/bin/impeccable.exe',
+          '@fallow-cli/win32-'+process.arch+'-msvc/fallow.exe',
+          '@oxlint/binding-win32-'+process.arch+'-msvc/oxlint.win32-'+process.arch+'-msvc.node']]){
           const target=join(file,entry)
           assert(plain(target)?.isFile(),'Missing tool file: '+entry)
           lines.push([f+'/'+entry,hash(read(target))])
@@ -88,11 +99,11 @@ export function trusted(head) {
     head.parents.length===2 && v?.verified===true && v.reason==='valid' &&
     v.payload?.startsWith('tree '+sha(head.commit.tree.sha)+'\n')
 }
-async function changes(repo,base,first) {
+async function changes(repo,base,first,refresh=false) {
   const head=await api(repo,'commits/main')
   const commit=sha(head.sha)
-  if (commit===base) return
-  if (commit!==first || base) {
+  if (commit===base && !refresh) return
+  if (commit!==base && (commit!==first || base)) {
     const parent=sha(base||first)
     const result=await api(repo,'compare/'+parent+'...'+commit+'?per_page=1')
     assert(result.status==='ahead' && result.merge_base_commit.sha===parent,'History diverged: '+repo)
@@ -181,8 +192,9 @@ function run(dir,file,args,env={},expected=0) {
   for (const [k,v] of Object.entries(process.env)) {
     if (/^(path|pathext|systemroot|windir|comspec|userprofile|localappdata|appdata|temp|tmp|programfiles(\(x86\))?|programdata|systemdrive|home|processor_architecture|number_of_processors)$/i.test(k)) clean[k]=v
   }
-  const p=spawnSync(file,args,{cwd:dir,shell:false,windowsHide:true,encoding:'utf8',timeout:145000,
-    env:{...clean,NODE_USE_SYSTEM_CA:'1',DO_NOT_TRACK:'1',...env}})
+  const p=spawnSync(file,args,{cwd:dir,shell:false,windowsHide:true,encoding:'utf8',timeout:240000,
+    env:{...clean,NODE_USE_SYSTEM_CA:'1',DO_NOT_TRACK:'1',
+      ...(process.env.PLAYWRIGHT_BROWSERS_PATH?{PLAYWRIGHT_BROWSERS_PATH:process.env.PLAYWRIGHT_BROWSERS_PATH}:{}),...env}})
   if(p.error) throw p.error
   if(p.status!==expected) throw Error(basename(file)+' '+basename(args[0])+' failed ('+p.status+'): '+(p.stderr||p.stdout).slice(-600))
   return p.stdout.trim()
@@ -235,6 +247,28 @@ function installTools(dir,versions,cache) {
   console.log(signed.split('\n').filter(l=>l.includes('verified registry signatures')).join(' '))
   for(const [name,v] of Object.entries(versions)) assert.equal(json(join(dir,'node_modules',name,'package.json')).version,v)
 }
+async function prepareBrowsers(dir,install=true) {
+  const pw=await import(pathToFileURL(join(dir,'node_modules/playwright/index.mjs')))
+  const missing=['firefox','webkit'].filter(s=>!existsSync(pw[s].executablePath()))
+  if(missing.length && install)run(dir,process.execPath,['node_modules/playwright/cli.js','install',...missing],
+    {PLAYWRIGHT_SKIP_BROWSER_GC:'1'})
+  for(const name of missing)assert(existsSync(pw[name].executablePath()),'Missing '+name+' browser. Run Update.')
+}
+function smokeProject(dir) {
+  const key=uid(), example=owned(tmpdir(),key)
+  try{
+    const src=mkdir(join(example,'src'))
+    write(join(example,'package.json'),JSON.stringify({name:'test-ui',private:true,dependencies:{react:'^19.0.0',tailwindcss:'^4.3.5'}}))
+    write(join(src,'index.tsx'),'export function Test(){return <div className="text-[13px] text-misspelled" onClick={()=>0}>Details</div>}')
+    write(join(src,'theme.css'),'@import "tailwindcss"; @theme { --color-ink: #0e2929; } .ghost{color:var(--color-ink)}')
+    const plan=JSON.parse(run(dir,process.execPath,['check.mjs','plan',example]))
+    const report=JSON.parse(run(dir,process.execPath,['check.mjs','project',example],{},1))
+    for(const id of ['react-doctor','design-lint','fallow','impeccable']){
+      assert(plan.checks.includes(id) && report.results.some(r=>r.tool===id),'Missing project check: '+id)
+    }
+    assert(report.results.some(r=>r.tool==='design-lint'&&r.count>0),'Design lint missed the test fixture')
+  }finally{removeOwned(tmpdir(),key)}
+}
 export function smoke(dir) {
   for(const mode of ['demo','bad']) {
     const out=run(dir,process.execPath,['check.mjs',mode],{},mode==='bad'?1:0)
@@ -244,7 +278,21 @@ export function smoke(dir) {
   JSON.parse(run(dir,process.execPath,['check.mjs','detect','demo.html'],{},0))
   const design=JSON.parse(run(dir,process.execPath,['check.mjs','design','DESIGN.md']))
   assert(design.summary && !design.summary.errors,'DESIGN.md failed')
-  assert.match(run(dir,process.execPath,['node_modules/lighthouse/cli/index.js','--version']),/\d+\.\d+\.\d+/)
+  const cross=run(dir,process.execPath,['check.mjs','html','demo.html','#q'],{UI_BROWSERS:'firefox,webkit'})
+  assert.equal(JSON.parse(cross.split('\n').at(-1)).screens,10)
+  smokeProject(dir)
+  // Host a test page on loopback in a separate process while spawnSync waits.
+  const probe=`
+    const server=require('node:http').createServer((req,res)=>{
+      res.setHeader('content-type','text/html');res.end('<!doctype html><title>Probe</title><h1>Local page</h1>')
+    }).listen(0,'127.0.0.1',()=>{
+      const target='http://127.0.0.1:'+server.address().port+'/'
+      require('node:child_process').spawn(process.execPath,['check.mjs','perf',target],
+        {windowsHide:true,stdio:'inherit'}).once('close',code=>{server.close();process.exitCode=code??2})
+    })`
+  const perf=JSON.parse(run(dir,process.execPath,['-e',probe],{UI_RUNS:'1'}).split('\n').at(-1))
+  assert(perf.runs===1 && Number.isFinite(perf.LCP_ms),'Lighthouse smoke test failed')
+  console.log('Passed: Chrome, Firefox, WebKit, axe, design, stack checks and Lighthouse.')
 }
 function testRunner(dir) {
   const ps=join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe')
@@ -253,7 +301,10 @@ function testRunner(dir) {
   assert.equal(run(dir,process.execPath,['extended.mjs','Probe']),'frontend-playbook-full-v1')
 }
 async function codeUpdate(last,dir,old) {
-  const remote=await changes(source,last?.code,anchor)
+  // An older manager may already have copied the new scripts at this HEAD,
+  // using its own shorter allowlist. Re-fetch the tree for the second pass.
+  const migration=last && !last.manifest['windows/project.mjs']
+  const remote=await changes(source,last?.code,anchor,migration)
   const manifest={}
   let commit=last?.code
   if(remote){
@@ -264,7 +315,7 @@ async function codeUpdate(last,dir,old) {
     }
     const changed=Object.keys(manifest).some(path=>last?.manifest[path]!==manifest[path])
     if (changed && !trusted(remote.head)) {
-      if(!last) throw Error('First installation requires a verified owner merge on main')
+      if(!last || migration) throw Error('Installation requires a verified owner merge on main')
       console.log('Unapproved code change deferred. Waiting for verified owner merge.')
       Object.assign(manifest,last.manifest)
     } else commit=remote.commit
@@ -301,7 +352,9 @@ export function layout(home) {
 function verify(ctx,record,live=false) {
   const dir=join(ctx.releases,id(record.id))
   plain(dir)
+  const old=!record.manifest['windows/project.mjs'] && !record.qa.versions['react-doctor']
   for(const path of [...scripts,...tools]){
+    if(old && ['windows/project.mjs','windows/PROJECT.md'].includes(path))continue
     const f=join(dir,basename(path))
     assert(plain(f) && gitBlob(read(f))===record.manifest[path],'Modified release file: '+path)
   }
@@ -316,7 +369,7 @@ function verify(ctx,record,live=false) {
     assert.equal(digest(join(ctx.root,'sync.ps1')),record.runner,'Runner activation incomplete')
   }
   const runtime=join(ctx.versions,id(record.qa.id))
-  assert.equal(tree(runtime,false,true),record.qa.hash,'QA files changed locally')
+  assert.equal(tree(runtime,false,old?'v1':true),record.qa.hash,'QA files changed locally')
 }
 
 export function recover(ctx) {
@@ -391,9 +444,14 @@ export function activate(ctx,current,last,paused=false) {
 }
 function cleanup(ctx) {
   const {current,previous}=json(ctx.state)
-  for(const [parent,keep] of [[ctx.releases,[current.id,previous?.id]],[ctx.versions,[current.qa.id,previous?.qa.id]]]){
+  const saved=join(ctx.root,'preserved')
+  const keep=[current,previous].filter(Boolean)
+  if(plain(saved))for(const f of readdirSync(saved)){
+    if(/^[a-f0-9]{32}\.json$/.test(f))keep.push(json(join(saved,f)))
+  }
+  for(const [parent,ids] of [[ctx.releases,keep.map(r=>id(r.id))],[ctx.versions,keep.map(r=>id(r.qa.id))]]){
     for(const folder of readdirSync(parent)){
-      if(!/^[a-f0-9]{32}$/.test(folder) || keep.includes(folder)) continue
+      if(!/^[a-f0-9]{32}$/.test(folder) || ids.includes(folder)) continue
       const dir=join(parent,folder)
       plain(dir)
       if(digest(join(dir,'.managed'))===hash('frontend-full-v1')) removeOwned(parent,folder)
@@ -416,15 +474,29 @@ export async function maintain(ctx,action,provider=codeUpdate) {
   if(action!=='Status') recover(ctx)
   const state=json(ctx.state)
   const last=state?.current
-  if(last) verify(ctx,last,true)
-  else assert.equal(action,'Install','Install -Full first')
-  if(action==='Status') { assert(!plain(ctx.txn),'Recovery needed'); status(state);return }
+  if(!last) assert.equal(action,'Install','Install -Full first')
   if(action==='RollbackFull'){
     assert(state.previous,'No previous full release')
     verify(ctx,state.previous)
-    activate(ctx,{...state.previous,fromRunner:last.runner},last,true)
+    const runner=digest(join(ctx.root,'sync.ps1'))
+    assert(runner && [last.runner,last.fromRunner].includes(runner),'Local changes to sync.ps1')
+    // The operator may need rollback precisely because the active payload is broken.
+    // Keep its bytes for diagnosis, even after a later ResumeFull and cleanup.
+    try { verify(ctx,last) } catch {
+      const saved=mkdir(join(ctx.root,'preserved'))
+      atomic(join(saved,id(last.id)+'.json'),JSON.stringify(last))
+      console.log('Damaged active release retained under its original id: '+last.id)
+    }
+    activate(ctx,{...state.previous,fromRunner:runner},last,true)
     status(json(ctx.state))
     return
+  }
+  if(last) verify(ctx,last,true)
+  if(action==='Status') {
+    assert(!plain(ctx.txn),'Recovery needed')
+    if(last.qa.versions['@playwright/test'] && last.qa.versions['react-doctor'])
+      await prepareBrowsers(join(ctx.versions,id(last.qa.id)),false)
+    status(state);return
   }
   if(state?.paused && action!=='ResumeFull') { status(state);return }
   const key=uid(), dir=owned(ctx.releases,key)
@@ -438,6 +510,7 @@ export async function maintain(ctx,action,provider=codeUpdate) {
     const replace=refresh || names.some(n=>last.hashes[n]!==v.hashes[n]) ||
       code.manager!==last.manager || code.runner!==last.runner
     if(!replace){
+      await prepareBrowsers(join(ctx.versions,id(last.qa.id)))
       if(state.paused || code.code!==last.code || v.vercel!==last.vercel){
         state.current={...last,...code,...v}
         state.paused=false
@@ -452,6 +525,7 @@ export async function maintain(ctx,action,provider=codeUpdate) {
       const runtime=owned(ctx.versions,key)
       for(const path of tools) copyFileSync(join(dir,basename(path)),join(runtime,basename(path)))
       installTools(runtime,versions,mkdir(join(ctx.root,'npm-cache')))
+      await prepareBrowsers(runtime)
       smoke(runtime)
       qa={versions,id:key,hash:tree(runtime,false,true)}
     }

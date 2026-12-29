@@ -31,7 +31,7 @@ function snapshot(ctx,version){
   mkdirSync(join(ctx.versions,id))
   const manifest={}
   for(const key of ['windows/sync.ps1','windows/extended.mjs','windows/check.mjs','ui-check/audit.mjs',
-    'ui-check/demo.html','ui-check/scenario.mjs','examples/DESIGN.md']){
+    'ui-check/demo.html','ui-check/scenario.mjs','examples/DESIGN.md','windows/project.mjs','windows/PROJECT.md']){
     const data=key.endsWith('sync.ps1')?'runner':key
     write(join(dir,key.split('/')[1]),data)
     manifest[key]=blob(data)
@@ -112,6 +112,54 @@ test('Changed skill or tool blocks overwrite, previous release remains live',asy
   write(join(ctx.versions,a.id,'extra'),'edited')
   await assert.rejects(maintain(ctx,'Update'),/QA files/)
   assert.equal(JSON.parse(read(ctx.state)).current.id,a.id)
+})
+test('Rollback verifies the target and can leave a damaged active release',async t=>{
+  const ctx=setup(t),a=snapshot(ctx,1),b=snapshot(ctx,2)
+  activate(ctx,a)
+  activate(ctx,b,a)
+  const file=join(ctx.versions,b.id,'local.txt')
+  write(file,'keep me')
+  write(join(ctx.releases,b.id,'extended.mjs'),'damaged')
+  await assert.rejects(maintain(ctx,'Status'),/Modified release/)
+  await maintain(ctx,'RollbackFull')
+  const restored=JSON.parse(read(ctx.state))
+  assert.equal(restored.current.id,a.id)
+  assert(restored.paused)
+  assert.equal(JSON.parse(read(join(ctx.root,'preserved',b.id+'.json'))).qa.id,b.id)
+  assert.equal(read(file,'utf8'),'keep me')
+  await maintain(ctx,'Status')
+  await assert.rejects(maintain(ctx,'RollbackFull'),/Modified release/)
+  assert.equal(JSON.parse(read(ctx.state)).current.id,a.id)
+})
+test('Rollback protects local changes and rejects an invalid QA target',async t=>{
+  const ctx=setup(t),a=snapshot(ctx,1),b=snapshot(ctx,2)
+  activate(ctx,a)
+  activate(ctx,b,a)
+  const file=join(ctx.skills,names[0],'SKILL.md')
+  write(file,'local')
+  await assert.rejects(maintain(ctx,'RollbackFull'),/Local changes/)
+  assert.equal(read(file,'utf8'),'local')
+  write(file,names[0]+'2')
+  write(join(ctx.versions,a.qa.id,'changed'),'invalid')
+  await assert.rejects(maintain(ctx,'RollbackFull'),/QA files/)
+  assert.equal(JSON.parse(read(ctx.state)).current.id,b.id)
+})
+test('A legacy manager can leave a shorter manifest at the same commit',async t=>{
+  const ctx=setup(t),a=snapshot(ctx,1)
+  delete a.manifest['windows/project.mjs']
+  delete a.manifest['windows/PROJECT.md']
+  activate(ctx,a)
+  let called=false
+  await assert.rejects(maintain(ctx,'Update',async last=>{
+    assert.equal(last.id,a.id)
+    called=true
+    throw Error('Capture old state')
+  }),/Capture old state/)
+  assert(called)
+  const next=JSON.parse(read(ctx.state))
+  next.current.qa.versions['react-doctor']='0.9.23'
+  write(ctx.state,JSON.stringify(next))
+  await assert.rejects(maintain(ctx,'Status'),/Modified release/)
 })
 test('Interrupted skill switch restores the original folder; completed switch is kept',t=>{
   const ctx=setup(t),a=snapshot(ctx,1),b=snapshot(ctx,2)
