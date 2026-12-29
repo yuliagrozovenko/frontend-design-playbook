@@ -73,7 +73,10 @@ async function run(){
    const body=await readFile(page)
    // Serve exactly one file, never directory contents.
    server=createServer((req,res)=>{
-    if(req.url!=='/'||req.method!=='GET'||req.headers.host!=='127.0.0.1:'+server.address().port){res.writeHead(404);res.end();return}
+    if(req.method!=='GET'||req.headers.host!=='127.0.0.1:'+server.address().port){res.writeHead(404);res.end();return}
+    // Chrome asks for a default icon even when the file contains no icon link.
+    if(req.url==='/favicon.ico'){res.writeHead(204);res.end();return}
+    if(req.url!=='/'){res.writeHead(404);res.end();return}
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});res.end(body)
    })
    await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok)})

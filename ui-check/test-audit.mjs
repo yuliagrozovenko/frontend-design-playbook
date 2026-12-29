@@ -41,7 +41,7 @@ const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>!/^UI_/i.
 Object.assign(env,{TEMP:work,TMP:work,TMPDIR:work})
 async function run(path,vars={},expected=0,selector='#q'){
   const demo=['demo','bad'].includes(path)
-  const args=demo?[path]:['ui',addr+path,selector]
+  const args=demo?[path]:path==='demo.html'?['html',path,selector]:['ui',addr+path,selector]
   const child=spawn(process.execPath,['check.mjs',...args],{cwd:work,env:{...env,...vars},windowsHide:true})
   let output='',errors=''
   child.stdout.on('data',d=>output+=d)
@@ -54,6 +54,11 @@ async function run(path,vars={},expected=0,selector='#q'){
   return {status,report}
 }
 
+test('standalone HTML produces no spurious browser errors',async()=>{
+  const {status,report}=await run('demo.html')
+  assert.equal(status.screens,5)
+  assert.deepEqual(report.events,[])
+})
 test('wrong same-origin route and duplicate selectors cannot pass',async()=>{
   for(const path of ['/deals','/duplicates']){
     const {status}=await run(path,{},2,'main')
