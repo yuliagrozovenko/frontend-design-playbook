@@ -1,13 +1,14 @@
 ﻿#requires -Version 5.1
 <#
-  Windows, current user. Run with -Action Install once. Scheduled updates only
-  read public data from GitHub. The updater itself is never self-updated.
+  Windows, current user. Default: three text-only skills.
+  -Full opts into executable updates, Vercel and a separate Node toolchain.
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('Install','Update','Status','Rollback','Resume','Disable')]
+    [ValidateSet('Install','Update','Status','Rollback','Resume','Disable','RollbackFull','ResumeFull','Probe')]
     [string]$Action = 'Install',
-    [string]$CodexHome = $env:CODEX_HOME
+    [string]$CodexHome = $env:CODEX_HOME,
+    [switch]$Full
 )
 
 $ErrorActionPreference = 'Stop'
@@ -421,8 +422,9 @@ function Set-Guidance($Plan) {
 
 function Get-OwnTask {
     $task = Get-ScheduledTask -TaskPath '\' -ErrorAction Stop | Where-Object TaskName -eq $TaskName
-    if ($task -and ($task.Description -ne $TaskDescription -or
-        $task.Actions.Count -ne 1 -or $task.Actions[0].Arguments -cne $Arguments)) {
+    if ($task -and ($task.Description -notin @($BasicDescription,$FullDescription) -or
+        $task.Actions.Count -ne 1 -or $task.Actions[0].Arguments -cne $Arguments -or
+        $task.Actions[0].Execute -ne (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'))) {
         throw "Another installation owns the task $TaskName. Check CODEX_HOME."
     }
     $task
@@ -435,7 +437,7 @@ function Install-Schedule {
     $timer = New-ScheduledTaskTrigger -Once -At (Get-Date).AddHours(6) -RepetitionInterval (New-TimeSpan -Hours 6)
     $principal = New-ScheduledTaskPrincipal -UserId $UserId -LogonType Interactive -RunLevel Limited
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries `
-        -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
+        -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
     $existing = Get-OwnTask
     Register-ScheduledTask -TaskName $TaskName -TaskPath '\' -Action $start -Trigger @($login,$timer) `
         -Principal $principal -Settings $settings -Description $TaskDescription -Force:([bool]$existing) | Out-Null
@@ -443,7 +445,95 @@ function Install-Schedule {
     Write-Event "Enabled $TaskName at sign-in and every 6 hours."
 }
 
+function Get-FullFile($Record,$Name,$Expected) {
+    if ($Record.id -cnotmatch '^[a-f0-9]{32}\z' -or $Expected -cnotmatch '^[a-f0-9]{64}\z') {
+        throw 'Invalid extended state.'
+    }
+    Assert-PlainPath "$Root/releases"
+    Assert-PlainPath "$Root/releases/$($Record.id)"
+    $path = "$Root/releases/$($Record.id)/$Name"
+    Assert-PlainPath $path
+    if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $Expected) {
+        throw "Local changes to $Name. Review the installed release."
+    }
+    $path
+}
+
+function Add-FullGuidance {
+    $file = Join-Path $CodexHome 'AGENTS.md'
+    $override = Join-Path $CodexHome 'AGENTS.override.md'
+    Assert-PlainPath $override
+    if ([IO.File]::Exists($override) -and [IO.File]::ReadAllText($override,$Utf8).Trim()) { $file = $override }
+    Assert-PlainPath $file
+    $text = [IO.File]::ReadAllText($file,$Utf8)
+    if ($text.Contains('<!-- frontend-playbook-v2 -->')) { return }
+    $extra = @'
+<!-- frontend-playbook-v2 -->
+Для веб-интерфейсов на Windows используй проверки версии 2. Задай в PowerShell `$qa = Join-Path $(if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }) 'frontend-quality/check.mjs'`. При наличии файла до разработки выполни `node $qa plan .` в папке приложения, после правок или при аудите — `node $qa project .` и принятые проверки проекта. Справка доступна по `node $qa guide`. Оцени применимость замечаний и ограничения охвата. При запросе только концепции или работе без UI этот процесс не запускай.
+В браузере проверь точный URL и уникальный видимый ориентир, действия до фактического результата, ошибку и повтор. Для существенных изменений используй доступные Chrome, Firefox и WebKit, проверяй обязательные состояния через доверенный локальный сценарий и сравнивай PNG и ARIA с утверждёнными эталонами, если они есть. Для значимых изменений скорости сравни медиану нескольких прогонов с бюджетом проекта. Не перезаписывай эталоны ради прохождения проверки.
+<!-- /frontend-playbook-v2 -->
+'@
+    if (!$text.Contains('<!-- codex-frontend-playbook:begin -->') -and !$text.Contains('<!-- full-frontend-checks -->')) {
+        $extra += "`r`n`r`n" + @'
+<!-- full-frontend-checks -->
+Для ревью изменённого интерфейса используй $web-design-guidelines. Для React и Next.js учитывай $vercel-react-best-practices. Для работающего локального стенда с тестовыми данными по возможности выполни в PowerShell `node $qa ui $url $selector`. Задай $qa как путь к frontend-quality/check.mjs в каталоге Codex, подставь адрес страницы и видимый селектор. Для автономного HTML используй `node $qa html $file $selector`. Отдельно проверь взаимодействия в браузере, клавиатуру, ошибку и повтор. Укажи, что проверено и какие ограничения остались. Не передавай секреты и реальные данные клиентов.
+<!-- /full-frontend-checks -->
+'@
+    }
+    if ([IO.File]::ReadAllText($file,$Utf8) -cne $text) { throw 'User rules changed during setup.' }
+    Write-AtomicFile $file $Utf8.GetBytes($text.TrimEnd() + "`r`n`r`n" + $extra + "`r`n") "$Root/AGENTS-full-$([guid]::NewGuid().ToString('N')).bak"
+}
+
+function Set-CurrentRunner($Record) {
+    # Finish a previous interrupted switch. Only replace our own exact prior copy.
+    $desired = Get-FullFile $Record 'sync.ps1' $Record.runner
+    Assert-PlainPath $runner
+    $actual = (Get-FileHash -LiteralPath $runner -Algorithm SHA256).Hash
+    if ($actual -eq $Record.runner) { return }
+    if ($actual -ne $Record.fromRunner) { throw 'Local edits to sync.ps1. File kept.' }
+    Write-AtomicFile $runner ([IO.File]::ReadAllBytes($desired))
+    Write-Event 'Activated updated sync.ps1 for the next run.'
+}
+
+function Invoke-FullUpdate {
+    $saved = Read-Record "$Root/full.json"
+    if (!$saved -and $Action -in @('RollbackFull','ResumeFull')) { throw 'Run Install -Full first.' }
+    if (!$saved -and !$Full) {
+        if ($Action -in @('Status','Update') -and (Get-OwnTask).Description -eq $FullDescription) {
+            throw 'Full state is missing. Check backups and run Install -Full again.'
+        }
+        return
+    }
+    if ($saved) {
+        try { $manager = Get-FullFile $saved.current 'extended.mjs' $saved.current.manager }
+        catch {
+            if ($Action -ne 'RollbackFull' -or !$saved.previous) { throw }
+            $manager = Get-FullFile $saved.previous 'extended.mjs' $saved.previous.manager
+        }
+        if ($Action -notin @('Status','RollbackFull')) { Set-CurrentRunner $saved.current }
+    } else {
+        $manager = Join-Path (Split-Path $SourceFile) 'extended.mjs'
+        Assert-PlainPath $manager
+        if (![IO.File]::Exists($manager)) { throw 'Missing extended.mjs. Use the full installer.' }
+    }
+    $node = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
+    if (!$node) { throw 'Install Node.js 24 with npm for full mode.' }
+    $output = & $node --use-system-ca $manager $Action $CodexHome
+    $result = $LASTEXITCODE
+    foreach ($line in $output) { Write-Event "Full: $line" }
+    if ($result -ne 0) { throw "Full update failed (exit $result). See sync.log." }
+    if ($Action -ne 'Status') {
+        $active = (Read-Record "$Root/full.json").current
+        Set-CurrentRunner $active
+        if ($Action -in @('Update','ResumeFull') -and !$saved.current.manifest.'windows/project.mjs' -and $active.manifest.'windows/project.mjs') {
+            Add-FullGuidance
+        }
+    }
+}
+
 function Invoke-Playbook {
+    if ($Action -eq 'Probe') { Write-Host 'frontend-playbook-full-v1'; return }
+    if ($Full -and $Action -ne 'Install') { throw 'Use -Full with -Action Install only.' }
     if (!$CodexHome) { $CodexHome = Join-Path $HOME '.codex' }
     if ($CodexHome -notmatch '^[a-zA-Z]:[\\/]' -or $CodexHome -match '["%\r\n]') {
         throw 'Use an absolute local CODEX_HOME path without percent signs.'
@@ -457,7 +547,9 @@ function Invoke-Playbook {
     $runner = Join-Path $Root 'sync.ps1'
     $UserId = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $TaskName = "Codex-Frontend-Playbook-$UserId"
-    $TaskDescription = 'Update three Codex frontend skills from yuliagrozovenko/frontend-design-playbook (main).'
+    $BasicDescription = 'Update three Codex frontend skills from yuliagrozovenko/frontend-design-playbook (main).'
+    $FullDescription = 'Update Codex frontend skills, Vercel, the installer and QA tools from frontend-design-playbook.'
+    $TaskDescription = if ($Full -or [IO.File]::Exists("$Root/full.json")) { $FullDescription } else { $BasicDescription }
     $Arguments = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File "{0}" -Action Update -CodexHome "{1}"' -f $runner,$CodexHome
     Assert-PlainPath $CodexHome
     Assert-PlainPath $Root
@@ -492,23 +584,47 @@ function Invoke-Playbook {
             if (Test-Path -LiteralPath "$Root/sync.log") { Get-Content -LiteralPath "$Root/sync.log" -Encoding UTF8 -Tail 4 }
             Assert-Matches (Get-Manifest $Skills -Validate) $state.hashes
             Write-Host 'All three local skills match the installed manifest.'
+            Invoke-FullUpdate
             return
         }
+        if ($Action -in @('RollbackFull','ResumeFull')) { Invoke-FullUpdate; return }
         if ($Action -eq 'Install') {
             $null = Get-OwnTask
             $plan = Get-GuidancePlan
             Assert-PlainPath $runner
-            foreach ($name in $Names) {
+            $checkNames = $Names
+            if ($Full -or [IO.File]::Exists("$Root/full.json")) {
+                $checkNames = $Names + @('web-design-guidelines','vercel-react-best-practices')
+            }
+            foreach ($name in $checkNames) {
                 $other = Join-Path $HOME ".agents/skills/$name"
                 if (Test-Path -LiteralPath $other) { throw "Duplicate user skill: $other" }
             }
         }
-        Sync-Playbook $Action
+        # A failed skill check must not prevent a verified repair to the updater.
+        $skillFailure = $null
+        try { Sync-Playbook $Action } catch {
+            if ($Action -ne 'Update') { throw }
+            $skillFailure = $_
+        }
         if ($Action -eq 'Install') {
             Set-Guidance $plan
-            if ($SourceFile -ne $runner) { Write-AtomicFile $runner ([IO.File]::ReadAllBytes($SourceFile)) }
+            if ($SourceFile -ne $runner -and ![IO.File]::Exists("$Root/full.json")) {
+                if ([IO.File]::Exists($runner) -and
+                    (Get-FileHash -LiteralPath $runner).Hash -notin @(
+                        '3EF2595D5C49AB78CBA282CE19EECC39C1A66469134F3C2F237C4D9E54F23658',
+                        '5BEFC139FFBF760D3C961AA28311349D190438D8A2FE5EC40F203C14A794402C',
+                        (Get-FileHash -LiteralPath $SourceFile).Hash)) { throw 'Local edits to sync.ps1. File kept.' }
+                Write-AtomicFile $runner ([IO.File]::ReadAllBytes($SourceFile)) "$Root/pre-upgrade.ps1.bak"
+            }
+        }
+        if ($Action -in @('Install','Update')) { Invoke-FullUpdate }
+        if ($Action -eq 'Install') {
+            if ([IO.File]::Exists("$Root/full.json")) { Add-FullGuidance }
+            elseif ($Full) { throw 'Full activation incomplete. Schedule unchanged.' }
             Install-Schedule
         }
+        if ($skillFailure) { throw $skillFailure }
     } catch {
         Write-Event "ERROR $Action - $($_.Exception.Message)"
         throw
